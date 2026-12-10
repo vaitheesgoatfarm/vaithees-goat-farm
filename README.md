@@ -15,8 +15,9 @@ This package is a starting point for a bilingual (English/Tamil) responsive web 
 3. Open SQL Editor > New query. Paste all of `schema.sql`, then Run.
 4. Open another SQL Editor query, paste `20261020_vaccination_module.sql`, and Run it after `schema.sql`.
    - This migration is repeatable and repairs missing goat purchase/sale and vaccination columns.
-5. In Authentication > Providers, ensure Email is enabled.
-6. In Authentication settings, set the Site URL to the website URL after deploying. During testing, use the Supabase preview/deployment URL as appropriate.
+5. Open another SQL Editor query, paste `20261210_inventory_costs.sql`, and Run it to add inventory total-cost and delivery-charge columns.
+6. In Authentication > Providers, ensure Email is enabled.
+7. In Authentication settings, set the Site URL to the website URL after deploying. During testing, use the Supabase preview/deployment URL as appropriate.
 
 ## Part B — Create the first farm
 1. Sign up using the app once after configuring the Supabase keys in `app.js`.
