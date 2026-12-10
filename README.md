@@ -61,13 +61,70 @@ You can also use another static host that serves HTML/JS files over HTTPS.
 - The migration adds inactive, blank templates for PPR, FMD, ET, HS, Goat Pox, Anthrax, and ORF. It intentionally does not set ages, dose amounts, routes, intervals, or campaign months.
 - A farm owner or manager must enter a product-specific protocol, cite its source, record its review date, and mark veterinarian confirmation before activating a schedule. Anthrax and ORF should only be activated when the local veterinarian indicates them.
 - The database rejects incomplete active schedules and records doses only through an atomic RPC that checks farm membership, schedule, goat age, dose sequence, and selected stock batch. Interrupted primary courses require veterinarian review.
-- Application reminders are visible on the vaccination dashboard only. No email, SMS, or push-notification provider is configured.
+- Medicine reminders can be sent through WhatsApp after configuring the WhatsApp Business sender and scheduled Supabase function; follow the setup below. Other reminders remain in-app only.
 - Use current written guidance from your veterinarian, TANUVAS/IVRI/ICAR, the local veterinary department, and the exact product label. The official portals are [TANUVAS](https://www.tanuvas.ac.in/) and [DAHD India](https://dahd.gov.in/); verify the applicable protocol with your local veterinary department before entering or activating values.
 - After the migration is applied, reload the app and open Vaccination > Schedule settings. Create or edit a template, complete the reviewed product/protocol fields, and activate it only after veterinary confirmation.
 
+## Set up automatic WhatsApp medicine reminders
+The reminder service sends a WhatsApp template message at 9:00 AM Asia/Kolkata, three days before and on the `next_due_date` in a health record. It sends once per health record, due date, and reminder stage. Delivery requires a Meta WhatsApp Business sender, an approved message template, and a scheduled Supabase Edge Function; adding the code alone does not activate WhatsApp delivery.
+
+1. Apply `20261203_whatsapp_medicine_reminders.sql` in the same Supabase project, after `schema.sql` and `20261020_vaccination_module.sql`.
+2. In Meta WhatsApp Manager, create and approve a utility template named `medicine_due_reminder` with five body placeholders, for example: `Medicine reminder: Goat {{1}} is due for {{2}} (dose: {{3}}) on {{4}}. Reminder: {{5}}. Follow your veterinarian's instructions.` Note the exact approved language code.
+3. Install/use the Supabase CLI, log in, link it to this project, and deploy the function. JWT verification is disabled for this function because it validates its own `x-cron-secret` header:
+
+   ```text
+   supabase login
+   supabase link --project-ref <project-ref>
+   supabase functions deploy medicine-whatsapp-reminders --no-verify-jwt
+   ```
+
+   In Supabase Dashboard > Edge Functions > Secrets, set these values. Get the phone-number ID and access token from Meta, and use the exact current Graph API version and template language from your Meta setup:
+
+   ```text
+   MEDICINE_REMINDER_CRON_SECRET=<long random secret>
+   WHATSAPP_PHONE_NUMBER_ID=<Meta phone number ID>
+   WHATSAPP_ACCESS_TOKEN=<Meta access token>
+   WHATSAPP_TEMPLATE_NAME=medicine_due_reminder
+   WHATSAPP_TEMPLATE_LANGUAGE=<approved template language code>
+   WHATSAPP_GRAPH_API_VERSION=<supported Graph API version>
+   ```
+
+   Supabase provides `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Keep all sender credentials and the cron secret server-side; never add them to `app.js`, the website, or source control. The `verify_jwt = false` setting is safe only while the function's cron-secret check is enabled.
+4. Enable Supabase `pg_cron`, `pg_net`, and Vault extensions. Store the function URL and the same random cron secret in Vault (run once, replacing placeholders):
+
+   ```sql
+   select vault.create_secret(
+     'https://<project-ref>.supabase.co/functions/v1/medicine-whatsapp-reminders',
+     'medicine_reminder_function_url'
+   );
+   select vault.create_secret('<same long random secret>', 'medicine_reminder_cron_secret');
+   ```
+
+   Schedule the function daily at 03:30 UTC (09:00 India time):
+
+   ```sql
+   select cron.schedule(
+     'medicine-whatsapp-reminders',
+     '30 3 * * *',
+     $job$
+       select net.http_post(
+         url := (select decrypted_secret from vault.decrypted_secrets where name = 'medicine_reminder_function_url'),
+         headers := jsonb_build_object(
+           'Content-Type', 'application/json',
+           'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'medicine_reminder_cron_secret')
+         ),
+         body := '{}'::jsonb
+       );
+     $job$
+   );
+   ```
+5. In the app dashboard, have an owner/manager enter the recipient's WhatsApp number in E.164 format (for example `+919876543210`), confirm the recipient opted in, and enable reminders. Add or update health records with the correct `next_due_date`. Test with a consenting recipient before relying on delivery.
+
+Review scheduled invocations and the `medicine_reminder_deliveries` table for errors. A failed delivery can be retried by invoking the function again on that reminder date; delivery failures are logged for investigation. The service sends due-date reminders, not medication instructions; follow the veterinarian's directions.
+
 ## Important limitations before production use
 - This is an initial starter, not a fully audited production application.
-- It does not yet include automated database backup configuration, general audit-log UI, file/photo uploads, push notifications, offline queue, or complete goat-to-goat foreign-key linking. Vaccination has its own due-date override audit and atomic stock usage, but those do not replace a full farm audit system.
+- It does not yet include automated database backup configuration, general audit-log UI, file/photo uploads, push notifications, offline queue, or complete goat-to-goat foreign-key linking. WhatsApp reminders require the separate Meta and Supabase setup above. Vaccination has its own due-date override audit and atomic stock usage, but those do not replace a full farm audit system.
 - Birth events do not automatically create individual kid records; register each kid in the goat register.
 - Purchase/sale entries do not yet update individual goat status automatically.
 - Use a veterinarian-approved vaccination, deworming and treatment plan.

@@ -51,6 +51,7 @@ function dashboardTable(headers,rows){if(!rows.length)return `<p class="muted">$
 function money(value){return '₹'+Number(value||0).toLocaleString('en-IN',{maximumFractionDigits:2})}
 async function renderDashboard(view,version){
  view.innerHTML='<div class="grid" id="stats"></div><section class="panel dashboard-section"><h3>'+tr('Quick actions','விரைவு செயல்கள்')+'</h3><div class="quick-actions"><button onclick="goPage(\'goats\')">'+tr('Register goat','ஆடு பதிவு')+'</button><button class="secondary" onclick="goPage(\'health_records\')">'+tr('Add health record','சுகாதாரப் பதிவு')+'</button><button class="secondary" onclick="goPage(\'vaccination\')">'+tr('Vaccination','தடுப்பூசி')+'</button><button class="secondary" onclick="goPage(\'breeding_records\')">'+tr('Record mating','இனச்சேர்க்கை பதிவு')+'</button><button class="secondary" onclick="goPage(\'birth_records\')">'+tr('Record birth','பிறப்பு பதிவு')+'</button></div></section><section class="panel dashboard-section"><h3>'+tr('Recent goat records','சமீபத்திய ஆடு பதிவுகள்')+'</h3><div id="recentGoats"></div></section><section class="panel dashboard-section"><h3>'+tr('Upcoming reminders','வரவிருக்கும் நினைவூட்டல்கள்')+'</h3><div id="reminders"></div></section>';
+ view.insertAdjacentHTML('beforeend',`<section class="panel dashboard-section"><h3>${tr('WhatsApp medicine reminders','WhatsApp மருந்து நினைவூட்டல்கள்')}</h3><div id="medicineWhatsAppSettings"><p class="muted">${tr('Loading settings…','அமைப்புகள் ஏற்றப்படுகின்றன…')}</p></div></section>`);
  try{
     const [goats,health,breeding,inventory,finance]=await Promise.all([getRows('goats'),getRows('health_records'),getRows('breeding_records'),getRows('inventory'),getRows('finance_entries')]);
     if(version!==renderVersion)return;
@@ -71,7 +72,40 @@ async function renderDashboard(view,version){
   document.getElementById('recentGoats').innerHTML=dashboardTable([tr('Goat ID / Ear tag','ஆடு ID / காது குறிச்சீடு'),tr('Sex','பாலினம்'),tr('Breed','இனம்'),tr('Status','நிலை')],goats.slice(0,6).map(goat=>[cell(goat.goat_id),cell(goat.sex),cell(goat.breed),cell(goat.status)]));
   const reminders=[...health.filter(record=>record.next_due_date).map(record=>({goatId:record.goat_id,label:record.item_name||record.record_type,date:record.next_due_date})),...breeding.filter(record=>record.expected_kidding_date&&record.expected_kidding_date>=today).map(record=>({goatId:record.female_goat_id,label:tr('Expected kidding','எதிர்பார்க்கப்படும் குட்டிப் பிறப்பு'),date:record.expected_kidding_date}))].sort((a,b)=>a.date.localeCompare(b.date)).slice(0,8);
   document.getElementById('reminders').innerHTML=dashboardTable([tr('Goat ID','ஆடு ID'),tr('Reminder','நினைவூட்டல்'),tr('Due date','நிலுவை தேதி')],reminders.map(reminder=>[cell(reminder.goatId),cell(reminder.label),cell(reminder.date)]));
+  renderMedicineWhatsAppSettings(version);
  }catch(error){if(version===renderVersion)view.innerHTML=`<div class="notice">Could not load dashboard: ${esc(error.message)}. Check that database SQL has been run.</div>`}
+}
+async function renderMedicineWhatsAppSettings(version){
+ let target=document.getElementById('medicineWhatsAppSettings');
+ if(!target){document.getElementById('view').insertAdjacentHTML('beforeend',`<section class="panel dashboard-section"><h3>${tr('WhatsApp medicine reminders','WhatsApp மருந்து நினைவூட்டல்கள்')}</h3><div id="medicineWhatsAppSettings"><p class="muted">${tr('Loading settings…','அமைப்புகள் ஏற்றப்படுகின்றன…')}</p></div></section>`);target=document.getElementById('medicineWhatsAppSettings')}
+ try{
+  const {data:membership,error:membershipError}=await sb.from('farm_members').select('farm_id,role').eq('user_id',currentUser.id).limit(1).maybeSingle();
+  if(membershipError)throw membershipError;
+  if(!membership)throw new Error('No farm membership found.');
+  if(!['owner','manager'].includes(membership.role)){
+   target.innerHTML=`<p class="muted">${tr('Only a farm owner or manager can view or configure WhatsApp reminders.','பண்ணை உரிமையாளர் அல்லது மேலாளர் மட்டுமே WhatsApp நினைவூட்டல்களைப் பார்க்க அல்லது அமைக்க முடியும்.')}</p>`;
+   return;
+  }
+  const {data:setting,error}=await sb.from('medicine_whatsapp_settings').select('recipient_phone,enabled,consent_confirmed').eq('farm_id',membership.farm_id).maybeSingle();
+  if(error)throw error;
+  if(version!==renderVersion)return;
+  target.innerHTML=`<p class="muted">${tr('Sends reminders 3 days before and on the due date at 9:00 AM India time. Enter an international-format number.','நிலுவை தேதிக்கு 3 நாட்களுக்கு முன்பும் அன்றும் இந்திய நேரம் காலை 9 மணிக்கு நினைவூட்டும். சர்வதேச வடிவிலான எண்ணை உள்ளிடவும்.')}</p><form onsubmit="saveMedicineWhatsAppSettings(event)"><div class="fields"><label class="field">${tr('WhatsApp number (E.164 format)','WhatsApp எண் (E.164 வடிவம்)')}<input id="whatsappRecipientPhone" name="recipient_phone" type="tel" value="${esc(setting?.recipient_phone||'')}" placeholder="+919876543210" pattern="\\+[1-9][0-9]{7,14}" required></label><label class="field" style="flex-direction:row;align-items:center"><input name="enabled" type="checkbox" ${setting?.enabled?'checked':''}> ${tr('Enable medicine reminders','மருந்து நினைவூட்டல்களை இயக்கு')}</label><label class="field" style="flex-direction:row;align-items:center"><input name="consent_confirmed" type="checkbox" ${setting?.consent_confirmed?'checked':''}> ${tr('The recipient agreed to receive WhatsApp reminders','WhatsApp நினைவூட்டல்களைப் பெறுவதற்கு பெறுநர் ஒப்புதல் அளித்துள்ளார்')}</label></div><div class="row" style="margin-top:12px"><button type="submit">${tr('Save WhatsApp settings','WhatsApp அமைப்புகளைச் சேமி')}</button><span id="whatsappSettingsMessage" class="muted"></span></div></form>`;
+ }catch(error){
+  if(version!==renderVersion)return;
+  target.innerHTML=`<div class="notice">${tr('Could not load WhatsApp settings. Apply 20261203_whatsapp_medicine_reminders.sql first.','WhatsApp அமைப்புகளை ஏற்ற முடியவில்லை. முதலில் 20261203_whatsapp_medicine_reminders.sql-ஐ இயக்கவும்.')} ${esc(error.message)}</div>`;
+ }
+}
+async function saveMedicineWhatsAppSettings(event){
+ event.preventDefault();
+ const formData=new FormData(event.currentTarget),enabled=formData.get('enabled')==='on',consentConfirmed=formData.get('consent_confirmed')==='on',phone=String(formData.get('recipient_phone')||'').trim();
+ if(!/^\+[1-9][0-9]{7,14}$/.test(phone)){msg('whatsappSettingsMessage',tr('Enter a valid phone number in E.164 format, such as +919876543210.','+919876543210 போன்ற சரியான E.164 தொலைபேசி எண்ணை உள்ளிடவும்.'),true);return}
+ if(enabled&&!consentConfirmed){msg('whatsappSettingsMessage',tr('Confirm that the recipient agreed before enabling reminders.','நினைவூட்டல்களை இயக்குவதற்கு முன் பெறுநரின் ஒப்புதலை உறுதிப்படுத்தவும்.'),true);return}
+ const {data:membership,error:membershipError}=await sb.from('farm_members').select('farm_id,role').eq('user_id',currentUser.id).limit(1).maybeSingle();
+ if(membershipError){msg('whatsappSettingsMessage',membershipError.message,true);return}
+ if(!membership||!['owner','manager'].includes(membership.role)){msg('whatsappSettingsMessage',tr('Only a farm owner or manager can change these settings.','பண்ணை உரிமையாளர் அல்லது மேலாளர் மட்டுமே இந்த அமைப்புகளை மாற்ற முடியும்.'),true);return}
+ const {error}=await sb.from('medicine_whatsapp_settings').upsert({farm_id:membership.farm_id,recipient_phone:phone,enabled,consent_confirmed:consentConfirmed,updated_by:currentUser.id},{onConflict:'farm_id'});
+ if(error){msg('whatsappSettingsMessage',error.message,true);return}
+ msg('whatsappSettingsMessage',tr('WhatsApp reminder settings saved.','WhatsApp நினைவூட்டல் அமைப்புகள் சேமிக்கப்பட்டன.'));
 }
 async function getAllFarmRows(table,farmId){let rows=[],start=0;while(true){const {data,error}=await sb.from(table).select('*').eq('farm_id',farmId).order('created_at',{ascending:false}).range(start,start+499);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<500)return rows;start+=500}}
 async function renderCloudReports(view,version){
