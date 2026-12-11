@@ -60,6 +60,11 @@ header p {
   flex-wrap: wrap;
 }
 
+.header-actions #profilePhotoMessage {
+  color: #fff;
+  font-size: 12px;
+}
+
 .header-actions select {
   padding: 9px;
   border: 1px solid #c8dfce;
@@ -116,12 +121,16 @@ main {
 
 /* PERFECT LOGIN PAGE CENTERING */
 
-.layout:has(#authPanel:not(.hidden)) {
+.layout:has(#authPanel:not(.hidden)),
+.layout:has(#signupPanel:not(.hidden)),
+.layout:has(#recoveryPanel:not(.hidden)) {
   grid-template-columns: minmax(0,1fr);
   min-height: calc(100vh - 76px);
 }
 
-.layout:has(#authPanel:not(.hidden)) main {
+.layout:has(#authPanel:not(.hidden)) main,
+.layout:has(#signupPanel:not(.hidden)) main,
+.layout:has(#recoveryPanel:not(.hidden)) main {
   display: grid;
   grid-template-rows: 1fr auto;
   align-items: center;
@@ -205,6 +214,64 @@ main {
   gap: 19px;
 }
 
+.signup-panel {
+  width: min(100%,920px);
+}
+
+.signup-panel .fields {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 16px;
+}
+
+.signup-panel .field.full {
+  grid-column: 1/-1;
+}
+
+.password-row {
+  display: flex;
+  gap: 8px;
+}
+
+.password-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.password-row button {
+  flex-shrink: 0;
+}
+
+.auth-options {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 15px;
+  font-size: 13px;
+}
+
+.auth-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #53665a;
+}
+
+.auth-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--green);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.auth-link:hover {
+  transform: none;
+  filter: none;
+}
+
 .fields {
   margin-top: 10px;
 }
@@ -278,6 +345,17 @@ button.secondary {
   background: #edf4ee;
   color: #204b31;
   border: 1px solid var(--line);
+}
+
+button.danger {
+  background: #fff0f0;
+  color: #a52f2f;
+  border: 1px solid #f2cccc;
+}
+
+button.small {
+  padding: 7px 10px;
+  font-size: 12px;
 }
 
 .auth-buttons {
@@ -615,6 +693,14 @@ th {
     border-radius: 14px;
   }
 
+  .signup-panel .fields {
+    grid-template-columns: 1fr;
+  }
+
+  .signup-panel .field.full {
+    grid-column: auto;
+  }
+
   .auth-panel h2 {
     font-size: 24px;
   }
@@ -629,7 +715,9 @@ th {
     grid-template-columns: 1fr;
   }
 
-  .layout:has(#authPanel:not(.hidden)) main {
+  .layout:has(#authPanel:not(.hidden)) main,
+  .layout:has(#signupPanel:not(.hidden)) main,
+  .layout:has(#recoveryPanel:not(.hidden)) main {
     padding: 18px;
   }
 
@@ -692,6 +780,15 @@ th {
 
     <span id="userLabel" class="hidden"></span>
 
+    <button id="profilePhotoButton" class="secondary hidden" type="button"
+            onclick="document.getElementById('profilePhotoUpload').click()"
+            data-en="Upload profile photo" data-ta="சுயவிவரப் புகைப்படத்தைப் பதிவேற்று">
+      Upload profile photo
+    </button>
+    <input id="profilePhotoUpload" class="hidden" type="file"
+           accept="image/jpeg,image/png,image/webp" onchange="uploadProfilePhoto(this)">
+    <span id="profilePhotoMessage" role="status" aria-live="polite"></span>
+
     <select aria-label="Language"
             onchange="setLanguage(this.value)">
       <option value="en">English</option>
@@ -738,6 +835,7 @@ th {
         Your farm records are securely stored in the cloud.
       </p>
 
+      <form id="loginForm" onsubmit="signIn(event)">
       <div class="fields">
 
         <div class="field">
@@ -765,39 +863,228 @@ th {
             Password
           </label>
 
-          <input
-            id="password"
-            type="password"
-            placeholder="Enter your password"
-            autocomplete="current-password"
-            minlength="8"
-            required>
+          <div class="password-row">
+            <input
+              id="password"
+              type="password"
+              placeholder="Enter your password"
+              autocomplete="current-password"
+              minlength="8"
+              required>
+            <button type="button" class="secondary small" onclick="togglePassword('password',this)"
+                    data-show-en="Show" data-show-ta="காட்டு" data-hide-en="Hide" data-hide-ta="மறை">Show</button>
+          </div>
 
         </div>
 
       </div>
 
+      <div class="auth-options">
+        <label>
+          <input id="rememberMe" type="checkbox" checked>
+          <span data-en="Remember me" data-ta="என்னை நினைவில் கொள்ளவும்">Remember me</span>
+        </label>
+        <button type="button" class="auth-link"
+                onclick="sendPasswordReset()"
+                data-en="Forgot password?"
+                data-ta="கடவுச்சொல் மறந்துவிட்டதா?">Forgot password?</button>
+      </div>
+
       <div class="auth-buttons">
 
         <button
-          onclick="signIn()"
+          type="submit"
           data-en="Sign In"
           data-ta="உள்நுழை">
           Sign In
         </button>
 
-        <button
-          class="secondary"
-          onclick="signUp()"
-          data-en="Create Account"
-          data-ta="கணக்கை உருவாக்கு">
-          Create Account
-        </button>
-
       </div>
+
+      <p class="muted" style="text-align:center">
+        <span data-en="New to the farm manager?" data-ta="புதிய கணக்கா?">New to the farm manager?</span>
+        <button type="button" class="auth-link" onclick="showSignUp()"
+                data-en="Create a new account"
+                data-ta="புதிய கணக்கை உருவாக்கு">Create a new account</button>
+      </p>
+      </form>
 
       <p id="authMessage" class="muted" role="status"></p>
 
+    </section>
+
+    <section id="signupPanel" class="panel auth-panel signup-panel hidden">
+      <div class="auth-logo" aria-hidden="true">🐐</div>
+      <h2 data-en="Create your account" data-ta="உங்கள் கணக்கை உருவாக்கவும்">Create your account</h2>
+      <p class="auth-subtitle"
+         data-en="Register your details and farm. We will email you a confirmation link before your first sign-in."
+         data-ta="உங்கள் விவரங்களையும் பண்ணையையும் பதிவு செய்யுங்கள். முதல் உள்நுழைவுக்கு முன் உறுதிப்படுத்தல் இணைப்பை மின்னஞ்சலில் அனுப்புவோம்.">
+        Register your details and farm. We will email you a confirmation link before your first sign-in.
+      </p>
+
+      <form id="signupForm" onsubmit="submitSignUp(event)">
+        <h3 data-en="Personal information" data-ta="தனிப்பட்ட தகவல்">Personal information</h3>
+        <div class="fields">
+          <div class="field">
+            <label for="signupName" data-en="Full name *" data-ta="முழுப் பெயர் *">Full name *</label>
+            <input id="signupName" name="full_name" autocomplete="name" maxlength="120" required>
+          </div>
+          <div class="field">
+            <label for="signupEmail" data-en="Email address *" data-ta="மின்னஞ்சல் முகவரி *">Email address *</label>
+            <input id="signupEmail" name="email" type="email" autocomplete="email" maxlength="254" required>
+          </div>
+          <div class="field">
+            <label for="signupMobile" data-en="Mobile number * (include country code)" data-ta="கைபேசி எண் * (நாட்டுக் குறியீட்டுடன்)">Mobile number * (include country code)</label>
+            <input id="signupMobile" name="mobile_number" type="tel" autocomplete="tel" inputmode="tel"
+                   maxlength="20" placeholder="+919876543210" required>
+          </div>
+          <div class="field">
+            <label for="signupWhatsapp" data-en="WhatsApp number (optional)" data-ta="WhatsApp எண் (விருப்பம்)">WhatsApp number (optional)</label>
+            <input id="signupWhatsapp" name="whatsapp_number" type="tel" inputmode="tel"
+                   maxlength="20" placeholder="+919876543210">
+          </div>
+          <div class="field">
+            <label for="signupDob" data-en="Date of birth (optional)" data-ta="பிறந்த தேதி (விருப்பம்)">Date of birth (optional)</label>
+            <input id="signupDob" name="date_of_birth" type="date" autocomplete="bday">
+          </div>
+          <div class="field">
+            <label for="signupGender" data-en="Gender *" data-ta="பாலினம் *">Gender *</label>
+            <select id="signupGender" name="gender" required>
+              <option value="" data-en="Select gender" data-ta="பாலினத்தைத் தேர்ந்தெடுக்கவும்">Select gender</option>
+              <option value="Female" data-en="Female" data-ta="பெண்">Female</option>
+              <option value="Male" data-en="Male" data-ta="ஆண்">Male</option>
+              <option value="Other" data-en="Other" data-ta="மற்றவை">Other</option>
+              <option value="Prefer not to say" data-en="Prefer not to say" data-ta="தெரிவிக்க விரும்பவில்லை">Prefer not to say</option>
+            </select>
+          </div>
+          <div class="field full">
+            <label for="signupPhoto" data-en="Profile photo (optional)" data-ta="சுயவிவரப் புகைப்படம் (விருப்பம்)">Profile photo (optional)</label>
+            <input id="signupPhoto" name="profile_photo" type="file" accept="image/jpeg,image/png,image/webp">
+            <small class="muted" data-en="Maximum 5 MB. If email confirmation is required, sign in and choose the photo again to upload it."
+                   data-ta="அதிகபட்சம் 5 MB. மின்னஞ்சல் உறுதிப்படுத்தல் தேவைப்பட்டால், உள்நுழைந்து புகைப்படத்தை மீண்டும் தேர்ந்தெடுத்து பதிவேற்றவும்.">
+              Maximum 5 MB. If email confirmation is required, sign in and choose the photo again to upload it.
+            </small>
+          </div>
+        </div>
+
+        <h3 data-en="Address information" data-ta="முகவரி விவரம்">Address information</h3>
+        <div class="fields">
+          <div class="field">
+            <label for="signupCountry" data-en="Country *" data-ta="நாடு *">Country *</label>
+            <input id="signupCountry" name="country" autocomplete="country-name" maxlength="100" required>
+          </div>
+          <div class="field">
+            <label for="signupState" data-en="State *" data-ta="மாநிலம் *">State *</label>
+            <input id="signupState" name="state" autocomplete="address-level1" maxlength="100" required>
+          </div>
+          <div class="field">
+            <label for="signupDistrict" data-en="District *" data-ta="மாவட்டம் *">District *</label>
+            <input id="signupDistrict" name="district" maxlength="100" required>
+          </div>
+          <div class="field">
+            <label for="signupCity" data-en="City / village *" data-ta="நகரம் / கிராமம் *">City / village *</label>
+            <input id="signupCity" name="city_village" autocomplete="address-level2" maxlength="100" required>
+          </div>
+          <div class="field full">
+            <label for="signupAddress" data-en="Full address *" data-ta="முழு முகவரி *">Full address *</label>
+            <textarea id="signupAddress" name="full_address" autocomplete="street-address" maxlength="500" required></textarea>
+          </div>
+          <div class="field">
+            <label for="signupPin" data-en="PIN / postal code *" data-ta="அஞ்சல் குறியீடு *">PIN / postal code *</label>
+            <input id="signupPin" name="pin_code" autocomplete="postal-code" maxlength="12" required>
+          </div>
+        </div>
+
+        <h3 data-en="Farm information" data-ta="பண்ணை விவரம்">Farm information</h3>
+        <div class="fields">
+          <div class="field">
+            <label for="signupFarmName" data-en="Farm name *" data-ta="பண்ணை பெயர் *">Farm name *</label>
+            <input id="signupFarmName" name="farm_name" maxlength="150" required>
+          </div>
+          <div class="field">
+            <label for="signupFarmLocation" data-en="Farm location *" data-ta="பண்ணை அமைவிடம் *">Farm location *</label>
+            <input id="signupFarmLocation" name="farm_location" maxlength="250" required>
+          </div>
+          <div class="field">
+            <label for="signupFarmType" data-en="Farm type *" data-ta="பண்ணை வகை *">Farm type *</label>
+            <select id="signupFarmType" name="farm_type" required>
+              <option value="" data-en="Select farm type" data-ta="பண்ணை வகையைத் தேர்ந்தெடுக்கவும்">Select farm type</option>
+              <option value="Goat Farm" data-en="Goat Farm" data-ta="ஆட்டுப் பண்ணை">Goat Farm</option>
+              <option value="Sheep Farm" data-en="Sheep Farm" data-ta="செம்மறியாட்டுப் பண்ணை">Sheep Farm</option>
+              <option value="Both" data-en="Both" data-ta="இரண்டும்">Both</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="signupGoats" data-en="Number of goats *" data-ta="ஆடுகளின் எண்ணிக்கை *">Number of goats *</label>
+            <input id="signupGoats" name="number_of_goats" type="number" min="0" max="10000000" step="1" value="0" required>
+          </div>
+          <div class="field">
+            <label for="signupSheep" data-en="Number of sheep (optional)" data-ta="செம்மறியாடுகளின் எண்ணிக்கை (விருப்பம்)">Number of sheep (optional)</label>
+            <input id="signupSheep" name="number_of_sheep" type="number" min="0" max="10000000" step="1">
+          </div>
+          <div class="field">
+            <label for="signupOwnership" data-en="Farm ownership *" data-ta="பண்ணை உரிமை *">Farm ownership *</label>
+            <select id="signupOwnership" name="farm_ownership" required>
+              <option value="" data-en="Select ownership" data-ta="உரிமை வகையைத் தேர்ந்தெடுக்கவும்">Select ownership</option>
+              <option value="Owner" data-en="Owner" data-ta="உரிமையாளர்">Owner</option>
+              <option value="Partner" data-en="Partner" data-ta="கூட்டாளர்">Partner</option>
+              <option value="Employee" data-en="Employee" data-ta="பணியாளர்">Employee</option>
+            </select>
+          </div>
+        </div>
+
+        <h3 data-en="Account information" data-ta="கணக்கு விவரம்">Account information</h3>
+        <div class="fields">
+          <div class="field">
+            <label for="signupPassword" data-en="Password * (at least 8 characters)" data-ta="கடவுச்சொல் * (குறைந்தது 8 எழுத்துகள்)">Password * (at least 8 characters)</label>
+            <div class="password-row">
+              <input id="signupPassword" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+              <button type="button" class="secondary small" onclick="togglePassword('signupPassword',this)"
+                      data-show-en="Show" data-show-ta="காட்டு" data-hide-en="Hide" data-hide-ta="மறை">Show</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="signupPasswordConfirm" data-en="Confirm password *" data-ta="கடவுச்சொல்லை உறுதிப்படுத்தவும் *">Confirm password *</label>
+            <div class="password-row">
+              <input id="signupPasswordConfirm" name="confirm_password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+              <button type="button" class="secondary small" onclick="togglePassword('signupPasswordConfirm',this)"
+                      data-show-en="Show" data-show-ta="காட்டு" data-hide-en="Hide" data-hide-ta="மறை">Show</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="auth-buttons">
+          <button type="submit" data-en="Create account" data-ta="கணக்கை உருவாக்கு">Create account</button>
+          <button type="button" class="secondary" onclick="showLogin()"
+                  data-en="Back to Login" data-ta="உள்நுழைவுக்குத் திரும்பு">Back to Login</button>
+        </div>
+        <p id="signupMessage" class="muted" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section id="recoveryPanel" class="panel auth-panel hidden">
+      <div class="auth-logo" aria-hidden="true">🔒</div>
+      <h2 data-en="Reset your password" data-ta="கடவுச்சொல்லை மீட்டமைக்கவும்">Reset your password</h2>
+      <p class="auth-subtitle" data-en="Choose a new password for your account."
+         data-ta="உங்கள் கணக்கிற்கு புதிய கடவுச்சொல்லைத் தேர்ந்தெடுக்கவும்.">Choose a new password for your account.</p>
+      <form onsubmit="updatePassword(event)">
+        <div class="fields">
+          <div class="field">
+            <label for="recoveryPassword" data-en="New password" data-ta="புதிய கடவுச்சொல்">New password</label>
+            <input id="recoveryPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+          </div>
+          <div class="field">
+            <label for="recoveryPasswordConfirm" data-en="Confirm new password" data-ta="புதிய கடவுச்சொல்லை உறுதிப்படுத்தவும்">Confirm new password</label>
+            <input id="recoveryPasswordConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+          </div>
+        </div>
+        <div class="auth-buttons">
+          <button type="submit" data-en="Update password" data-ta="கடவுச்சொல்லைப் புதுப்பி">Update password</button>
+          <button type="button" class="secondary" onclick="showLogin()"
+                  data-en="Back to Login" data-ta="உள்நுழைவுக்குத் திரும்பு">Back to Login</button>
+        </div>
+        <p id="recoveryMessage" class="muted" role="status" aria-live="polite"></p>
+      </form>
     </section>
 
     <!-- APPLICATION SECTION -->
@@ -827,9 +1114,11 @@ th {
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
 <script src="vaccination.js"></script>
 
-<script src="app.js"></script>
+<script src="app.js?v=20261211-registration"></script>
 
 </body>
 </html>

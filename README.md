@@ -7,6 +7,7 @@ This package is a starting point for a bilingual (English/Tamil) responsive web 
 - `cloud.html` — responsive sign-in and cloud records interface
 - `app.js` — Supabase client and CRUD screens
 - `schema.sql` — database tables, constraints, and Row Level Security (RLS)
+- `20261211_registration_profiles.sql` — registration profiles, first-farm provisioning, and private photo storage
 - `manifest.json` — installable web app metadata
 
 ## Part A — Create Supabase database
@@ -15,25 +16,35 @@ This package is a starting point for a bilingual (English/Tamil) responsive web 
 3. Open SQL Editor > New query. Paste all of `schema.sql`, then Run.
 4. Open another SQL Editor query, paste `20261020_vaccination_module.sql`, and Run it after `schema.sql`.
    - This migration is repeatable and repairs missing goat purchase/sale and vaccination columns.
-5. Open another SQL Editor query, paste `20261210_inventory_costs.sql`, and Run it to add inventory total-cost and delivery-charge columns.
-6. In Authentication > Providers, ensure Email is enabled.
-7. In Authentication settings, set the Site URL to the website URL after deploying. During testing, use the Supabase preview/deployment URL as appropriate.
+5. Open another SQL Editor query, paste `20261210_inventory_costs.sql`, and Run it to add inventory total-cost and delivery-charge columns. Total cost is quantity added × unit cost + delivery charges; rerunning this repeatable migration recalculates existing inventory totals.
+   - If inventory saving reports that `delivery_charges` is missing from the schema cache, run this migration in the same Supabase project configured in `app.js`, wait briefly for the schema refresh, then reload the app.
+6. Open another SQL Editor query, paste `20261211_registration_profiles.sql`, and Run it. It adds private user profiles, farm registration fields, first-farm provisioning, and a private profile-photo bucket with per-user storage policies.
+7. In Authentication > Providers, ensure Email is enabled and configure email confirmation as desired. Signup uses Supabase's confirmation email when confirmation is enabled.
+8. In Authentication URL configuration, set the Site URL and allow the deployed site's `cloud.html` URL as a redirect URL. Add your local testing URL too if testing locally; password reset and email confirmation return to `cloud.html`.
 
 ## Part B — Create the first farm
-1. Sign up using the app once after configuring the Supabase keys in `app.js`.
-2. In Supabase Dashboard > Authentication > Users, copy your user UUID.
-3. In Table Editor, open `farms` and insert a row with `name` = your farm name and `created_by` = your user UUID. Save and copy the new farm `id`.
-4. In Table Editor, open `farm_members` and insert `farm_id` = the new farm UUID, `user_id` = your user UUID, `role` = `owner`.
-5. Sign out and sign in again in the app, then refresh.
+New registrations automatically create a private user profile, a farm, and an owner membership after the Supabase Auth user is created. Accounts created before applying `20261211_registration_profiles.sql` are not backfilled. For an existing account that has no farm:
+1. In Supabase Dashboard > Authentication > Users, copy the user's UUID.
+2. In Table Editor, insert a row in `farms` with `name` and `created_by` set to the farm name and user UUID; copy the returned farm ID.
+3. Insert a row in `farm_members` with that `farm_id`, the same `user_id`, and `role` set to `owner`.
 
-## Part C — Configure the app
+## Part C — Test signup and login
+1. Apply `20261211_registration_profiles.sql` to the same Supabase project configured in `app.js`, then deploy/reload the app.
+2. Open the site and switch between English and Tamil. Choose **Create a new account**, complete the required personal, address, farm, and password fields, and submit. Test mismatched passwords and an invalid phone number to confirm validation.
+3. If email confirmation is enabled, open the confirmation email and follow its link. Return to the app and sign in using the new account. If confirmation is disabled, the app still returns to the Login page after registration.
+4. In Supabase Table Editor, confirm the new user's row in `user_profiles`, their farm in `farms`, and owner membership in `farm_members`. The profile table and farm data remain subject to RLS; the profile photo bucket is private and each signed-in user can only access their own folder.
+5. Add a test goat, sign out, and verify another account cannot see that farm's records. Sign back in as the original account and verify its record remains.
+6. Test **Remember me** checked and unchecked, **Forgot password?**, the password show/hide buttons, the optional WhatsApp/date/photo fields, and the mobile layout. If email confirmation is required, sign in first and select the profile photo again to upload it.
+7. Use a second test email to verify multiple accounts get separate farms. Do not query Supabase Auth from browser code to check whether arbitrary emails exist; signup uses Supabase's privacy-preserving duplicate handling.
+
+## Part D — Configure the app
 Edit `app.js` and replace:
 - `PASTE_YOUR_SUPABASE_PROJECT_URL_HERE`
 - `PASTE_YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY_HERE`
 
 Use only the project URL and publishable/anon key in the browser. **Never use the service_role key in frontend code.**
 
-## Part D — Deploy the website
+## Part E — Deploy the website
 Simple option: Vercel static deployment.
 1. Create a Vercel account at https://vercel.com/.
 2. Create a GitHub repository and upload the contents of this folder, or import the repository into Vercel.
@@ -55,6 +66,8 @@ You can also use another static host that serves HTML/JS files over HTTPS.
 - English/Tamil interface labels and responsive phone/desktop layout
 - PostgreSQL constraints and RLS policies based on farm membership
 - Basic dashboard counts
+- Reports can be exported as a multi-sheet Excel workbook, with individual CSV exports and a JSON backup
+- Saved goat, health, breeding, birth, mortality, transaction, inventory, and finance records can be edited or deleted; administered vaccination dose history remains protected
 - Health records support multiple medicines for one goat and date: add one medicine row per injection, tablet, syrup, etc., with its own dose, batch, expiry, and cost.
 - Vaccination schedules, individual dose history, upcoming/overdue views, batch inventory, audit overrides, and CSV/print reports
 
