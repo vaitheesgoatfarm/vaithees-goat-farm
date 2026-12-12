@@ -87,14 +87,40 @@ create table if not exists public.transactions (
 );
 create table if not exists public.inventory (
  id uuid primary key default gen_random_uuid(), farm_id uuid not null references public.farms(id) on delete cascade,
- item_name text not null, category text, unit text, opening_stock numeric(12,3) default 0, quantity_added numeric(12,3) default 0,
+ item_name text not null, category text, unit text, quantity_added numeric(12,3) default 0,
  quantity_used numeric(12,3) default 0, supplier text, expiry_date date, unit_cost numeric(12,2),
  total_cost numeric(12,2), delivery_charges numeric(12,2) not null default 0, notes text,
  created_by uuid not null default auth.uid() references auth.users(id), created_at timestamptz not null default now()
 );
 alter table public.inventory drop column if exists reorder_level;
+alter table public.inventory drop column if exists opening_stock;
 alter table public.inventory add column if not exists total_cost numeric(12,2);
 alter table public.inventory add column if not exists delivery_charges numeric(12,2) not null default 0;
+update public.inventory
+set quantity_added=0
+where category='Feed' and (quantity_added is null or quantity_added<0);
+update public.inventory
+set quantity_used=0
+where category='Feed' and (quantity_used is null or quantity_used<0);
+update public.inventory
+set unit_cost=0
+where category='Feed' and (unit_cost is null or unit_cost<0);
+update public.inventory
+set delivery_charges=0
+where category='Feed' and (delivery_charges is null or delivery_charges<0);
+update public.inventory
+set quantity_used=quantity_added
+where category='Feed' and quantity_used>quantity_added;
+alter table public.inventory drop constraint if exists inventory_feed_purchased_nonnegative;
+alter table public.inventory add constraint inventory_feed_purchased_nonnegative check (category is distinct from 'Feed' or coalesce(quantity_added,0)>=0);
+alter table public.inventory drop constraint if exists inventory_feed_consumed_nonnegative;
+alter table public.inventory add constraint inventory_feed_consumed_nonnegative check (category is distinct from 'Feed' or coalesce(quantity_used,0)>=0);
+alter table public.inventory drop constraint if exists inventory_feed_cost_nonnegative;
+alter table public.inventory add constraint inventory_feed_cost_nonnegative check (category is distinct from 'Feed' or coalesce(unit_cost,0)>=0);
+alter table public.inventory drop constraint if exists inventory_feed_transport_nonnegative;
+alter table public.inventory add constraint inventory_feed_transport_nonnegative check (category is distinct from 'Feed' or coalesce(delivery_charges,0)>=0);
+alter table public.inventory drop constraint if exists inventory_feed_consumed_limit;
+alter table public.inventory add constraint inventory_feed_consumed_limit check (category is distinct from 'Feed' or coalesce(quantity_used,0)<=coalesce(quantity_added,0));
 update public.inventory
 set total_cost = round(coalesce(quantity_added, 0) * coalesce(unit_cost, 0) + coalesce(delivery_charges, 0), 2)
 where (quantity_added is not null and unit_cost is not null) or delivery_charges > 0;
