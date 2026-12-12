@@ -9,6 +9,7 @@ This package is a starting point for a bilingual (English/Tamil) responsive web 
 - `schema.sql` — database tables, constraints, and Row Level Security (RLS)
 - `20261211_registration_profiles.sql` — registration profiles, first-farm provisioning, and private photo storage
 - `20261215_birth_kids_module.sql` — individual birth/kid records, automatic kid registration, and maternal recovery
+- `20261216_farm_finance.sql` — accounting fields, installment validation, opening cash, and farm-setting permissions on existing tables
 - `manifest.json` — installable web app metadata
 
 ## Part A — Create Supabase database
@@ -21,8 +22,9 @@ This package is a starting point for a bilingual (English/Tamil) responsive web 
    - If inventory saving reports that `delivery_charges` is missing from the schema cache, run this migration in the same Supabase project configured in `app.js`, wait briefly for the schema refresh, then reload the app.
 6. Open another SQL Editor query, paste `20261211_registration_profiles.sql`, and Run it. It adds private user profiles, farm registration fields, first-farm provisioning, and a private profile-photo bucket with per-user storage policies.
 7. Open another SQL Editor query, paste `20261215_birth_kids_module.sql`, and Run it. It adds per-kid birth history and goat linkage to existing tables, plus a configurable post-kidding recovery period that defaults to 60 days.
-8. In Authentication > Providers, ensure Email is enabled and configure email confirmation as desired. Signup uses Supabase's confirmation email when confirmation is enabled.
-9. In Authentication URL configuration, set the Site URL and allow the deployed site's `cloud.html` URL as a redirect URL. Add your local testing URL too if testing locally; password reset and email confirmation return to `cloud.html`.
+8. Open another SQL Editor query, paste `20261216_farm_finance.sql`, and Run it after `schema.sql`. This extends the existing `finance_entries` and `farms` tables; it does not create another transaction table. Legacy entries marked Credit are treated as unpaid; other legacy payment modes are recorded as fully paid on their transaction date.
+9. In Authentication > Providers, ensure Email is enabled and configure email confirmation as desired. Signup uses Supabase's confirmation email when confirmation is enabled.
+10. In Authentication URL configuration, set the Site URL and allow the deployed site's `cloud.html` URL as a redirect URL. Add your local testing URL too if testing locally; password reset and email confirmation return to `cloud.html`.
 
 ## Part B — Create the first farm
 New registrations automatically create a private user profile, a farm, and an owner membership after the Supabase Auth user is created. Accounts created before applying `20261211_registration_profiles.sql` are not backfilled. For an existing account that has no farm:
@@ -72,6 +74,7 @@ You can also use another static host that serves HTML/JS files over HTTPS.
 - Saved goat, health, breeding, birth, mortality, transaction, inventory, and finance records can be edited or deleted; administered vaccination dose history remains protected
 - Health records support multiple medicines for one goat and date: add one medicine row per injection, tablet, syrup, etc., with its own dose, batch, expiry, and cost.
 - Vaccination schedules, individual dose history, upcoming/overdue views, batch inventory, audit overrides, and CSV/print reports
+- Farm accounting dashboard, custom income/expense categories, installment-based payment history, pending balances, cash flow, profit & loss, and Excel/PDF/print reports
 
 ## Vaccination setup and clinical safety
 - The migration adds inactive, blank templates for PPR, FMD, ET, HS, Goat Pox, Anthrax, and ORF. It intentionally does not set ages, dose amounts, routes, intervals, or campaign months.
@@ -153,4 +156,14 @@ Review scheduled invocations and the `medicine_reminder_deliveries` table for er
 4. In the deployed app, verify sign-in, the Vaccination dashboard, a schedule approval, one test dose using a test batch, exports, and access with owner/manager/staff/viewer roles before using real records.
 
 If Vaccination shows that its tables are missing, rerun the latest `20261020_vaccination_module.sql` in the same Supabase project used by the app, confirm SQL Editor completes without errors, then reload the page. The schema-cache reload is at the end of the script. If it reports that no farm membership exists, add the signed-in user to `farm_members` for the farm before retrying.
+
+## Set up Farm Accounting
+1. Apply `20261216_farm_finance.sql` to the Supabase project configured in `app.js`, after `schema.sql`.
+2. Deploy the updated `app.js` and `cloud.html`, then reload the Income & Expenses page. The migration changes only the existing `finance_entries` and `farms` tables.
+3. Enter the farm's opening cash balance. Owners and managers can change it; members with other roles can view it.
+4. Record each actual installment with its payment date, amount, and payment mode. Pending balances are calculated from the transaction amount minus recorded installments. Only Cash-mode installments affect the cash balance.
+5. Classify expenses as Operating, Capital Purchase, Loan Principal, or Owner Withdrawal. Only Operating expenses appear in the operating Profit & Loss statement; capital purchases, principal repayments, and owner withdrawals remain separately reported. Loan Interest is an operating expense.
+6. Existing non-Credit finance entries are migrated as fully paid on their transaction date. Existing Credit entries remain pending; review the resulting payment histories after applying the migration.
+
+PDF download uses the jsPDF and AutoTable scripts loaded from jsDelivr; Excel export uses the existing XLSX script. Attachments are not supported by this module.
 
