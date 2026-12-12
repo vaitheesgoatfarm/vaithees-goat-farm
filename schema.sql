@@ -88,10 +88,11 @@ create table if not exists public.transactions (
 create table if not exists public.inventory (
  id uuid primary key default gen_random_uuid(), farm_id uuid not null references public.farms(id) on delete cascade,
  item_name text not null, category text, unit text, opening_stock numeric(12,3) default 0, quantity_added numeric(12,3) default 0,
- quantity_used numeric(12,3) default 0, reorder_level numeric(12,3) default 0, supplier text, expiry_date date, unit_cost numeric(12,2),
+ quantity_used numeric(12,3) default 0, supplier text, expiry_date date, unit_cost numeric(12,2),
  total_cost numeric(12,2), delivery_charges numeric(12,2) not null default 0, notes text,
  created_by uuid not null default auth.uid() references auth.users(id), created_at timestamptz not null default now()
 );
+alter table public.inventory drop column if exists reorder_level;
 alter table public.inventory add column if not exists total_cost numeric(12,2);
 alter table public.inventory add column if not exists delivery_charges numeric(12,2) not null default 0;
 update public.inventory
