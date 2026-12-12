@@ -129,6 +129,18 @@ Deno.serve(async (request) => {
   const errors: string[] = [];
 
   for (const setting of settingsResult.data as ReminderSetting[]) {
+    const activeGoatsResult = await supabase
+      .from("goats")
+      .select("goat_id")
+      .eq("farm_id", setting.farm_id)
+      .eq("status", "Active");
+    if (activeGoatsResult.error) {
+      errors.push(`${setting.farm_id}: ${activeGoatsResult.error.message}`);
+      continue;
+    }
+    const activeGoatIds = new Set((activeGoatsResult.data || []).map((goat) => goat.goat_id));
+    if (!activeGoatIds.size) continue;
+
     for (const offsetDays of [3, 0]) {
       const dueDate = addDays(today, offsetDays);
       const recordsResult = await supabase
@@ -142,6 +154,7 @@ Deno.serve(async (request) => {
       }
 
       for (const record of recordsResult.data as HealthRecord[]) {
+        if (!activeGoatIds.has(record.goat_id)) continue;
         const claimResult = await supabase.rpc("claim_medicine_reminder", {
           p_farm_id: record.farm_id,
           p_health_record_id: record.id,

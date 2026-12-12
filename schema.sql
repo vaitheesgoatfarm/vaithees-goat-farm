@@ -78,6 +78,100 @@ create table if not exists public.mortality_records (
  goat_id text not null, death_date date not null, cause text, vet_findings text, estimated_loss numeric(12,2), disposal_details text,
  created_by uuid not null default auth.uid() references auth.users(id), created_at timestamptz not null default now()
 );
+alter table public.goats add column if not exists death_date date;
+alter table public.mortality_records add column if not exists death_time time;
+alter table public.mortality_records add column if not exists symptoms_before_death text;
+alter table public.mortality_records add column if not exists treatment_medicines text;
+alter table public.mortality_records add column if not exists veterinary_doctor_details text;
+alter table public.mortality_records add column if not exists sold_amount numeric(12,2);
+alter table public.mortality_records add column if not exists disposal_date date;
+alter table public.mortality_records add column if not exists reported_by text;
+alter table public.mortality_records add column if not exists remarks text;
+alter table public.mortality_records add column if not exists previous_goat_status text;
+alter table public.mortality_records add column if not exists previous_goat_death_date date;
+update public.mortality_records
+set estimated_loss=greatest(coalesce(estimated_loss,0),0);
+update public.mortality_records
+set sold_amount=0
+where sold_amount is null or sold_amount<0;
+update public.mortality_records
+set sold_amount=estimated_loss
+where sold_amount>estimated_loss;
+alter table public.mortality_records alter column estimated_loss set default 0;
+alter table public.mortality_records alter column estimated_loss set not null;
+alter table public.mortality_records alter column sold_amount set default 0;
+alter table public.mortality_records alter column sold_amount set not null;
+alter table public.mortality_records drop constraint if exists mortality_records_estimated_loss_nonnegative;
+alter table public.mortality_records add constraint mortality_records_estimated_loss_nonnegative check (estimated_loss>=0);
+alter table public.mortality_records drop constraint if exists mortality_records_sold_amount_nonnegative;
+alter table public.mortality_records add constraint mortality_records_sold_amount_nonnegative check (sold_amount>=0);
+alter table public.mortality_records drop constraint if exists mortality_records_sold_amount_within_estimate;
+alter table public.mortality_records add constraint mortality_records_sold_amount_within_estimate check (sold_amount<=estimated_loss);
+create unique index if not exists mortality_records_farm_goat_uidx on public.mortality_records(farm_id,goat_id);
+
+create or replace function public.capture_mortality_goat_state()
+returns trigger language plpgsql set search_path=public
+as $$
+declare goat_status text; goat_death_date date;
+begin
+ select g.status,g.death_date into goat_status,goat_death_date
+ from public.goats g
+ where g.farm_id=new.farm_id and g.goat_id=new.goat_id;
+ if not found then
+  raise exception 'Goat % was not found in this farm.',new.goat_id;
+ end if;
+ if tg_op='UPDATE' and new.farm_id=old.farm_id and new.goat_id=old.goat_id then
+  new.previous_goat_status:=old.previous_goat_status;
+  new.previous_goat_death_date:=old.previous_goat_death_date;
+ else
+  new.previous_goat_status:=goat_status;
+  new.previous_goat_death_date:=goat_death_date;
+ end if;
+ return new;
+end $$;
+
+create or replace function public.sync_mortality_goat_status()
+returns trigger language plpgsql set search_path=public
+as $$
+begin
+ if tg_op='DELETE' then
+  if old.previous_goat_status is not null then
+   update public.goats g
+   set status=old.previous_goat_status,death_date=old.previous_goat_death_date
+   where g.farm_id=old.farm_id and g.goat_id=old.goat_id
+     and g.status='Dead' and g.death_date=old.death_date
+     and not exists(select 1 from public.mortality_records m where m.farm_id=old.farm_id and m.goat_id=old.goat_id);
+  end if;
+  return old;
+ end if;
+ if tg_op='UPDATE' and (new.farm_id is distinct from old.farm_id or new.goat_id is distinct from old.goat_id) then
+  if old.previous_goat_status is not null then
+   update public.goats g
+   set status=old.previous_goat_status,death_date=old.previous_goat_death_date
+   where g.farm_id=old.farm_id and g.goat_id=old.goat_id
+     and g.status='Dead' and g.death_date=old.death_date
+     and not exists(select 1 from public.mortality_records m where m.farm_id=old.farm_id and m.goat_id=old.goat_id);
+  end if;
+ end if;
+ update public.goats g
+ set status='Dead',death_date=new.death_date
+ where g.farm_id=new.farm_id and g.goat_id=new.goat_id;
+ return new;
+end $$;
+
+drop trigger if exists mortality_capture_goat_state on public.mortality_records;
+create trigger mortality_capture_goat_state
+before insert or update on public.mortality_records
+for each row execute function public.capture_mortality_goat_state();
+drop trigger if exists mortality_sync_goat_status on public.mortality_records;
+create trigger mortality_sync_goat_status
+after insert or update or delete on public.mortality_records
+for each row execute function public.sync_mortality_goat_status();
+
+update public.goats g
+set status='Dead',death_date=m.death_date
+from public.mortality_records m
+where m.farm_id=g.farm_id and m.goat_id=g.goat_id;
 create table if not exists public.transactions (
  id uuid primary key default gen_random_uuid(), farm_id uuid not null references public.farms(id) on delete cascade,
  transaction_type text not null check (transaction_type in ('Purchase','Sale')), transaction_date date not null,
