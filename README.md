@@ -22,7 +22,7 @@ This package is a starting point for a bilingual (English/Tamil) responsive web 
    - If inventory saving reports that `delivery_charges` is missing from the schema cache, run this migration in the same Supabase project configured in `app.js`, wait briefly for the schema refresh, then reload the app.
 6. Open another SQL Editor query, paste `20261211_registration_profiles.sql`, and Run it. It adds private user profiles, farm registration fields, first-farm provisioning, and a private profile-photo bucket with per-user storage policies.
 7. Open another SQL Editor query, paste `20261215_birth_kids_module.sql`, and Run it. It adds per-kid birth history and goat linkage to existing tables, plus a configurable post-kidding recovery period that defaults to 60 days.
-8. Open another SQL Editor query, paste `20261216_farm_finance.sql`, and Run it after `schema.sql`. This extends the existing `finance_entries` and `farms` tables; it does not create another transaction table. Legacy entries marked Credit are treated as unpaid; other legacy payment modes are recorded as fully paid on their transaction date.
+8. Open another SQL Editor query, paste `20261216_farm_finance.sql`, and Run it after `schema.sql`. This repeatable migration extends the existing `finance_entries` and `farms` tables, ensures `farms.opening_cash_balance` is `NUMERIC(12,2) DEFAULT 0`, and does not create another transaction table. If the app reports a missing finance column, re-run this same migration in the Supabase project configured in `app.js`. Legacy entries marked Credit are treated as unpaid; other legacy payment modes are recorded as fully paid on their transaction date.
 9. In Authentication > Providers, ensure Email is enabled and configure email confirmation as desired. Signup uses Supabase's confirmation email when confirmation is enabled.
 10. In Authentication URL configuration, set the Site URL and allow the deployed site's `cloud.html` URL as a redirect URL. Add your local testing URL too if testing locally; password reset and email confirmation return to `cloud.html`.
 
@@ -158,7 +158,7 @@ Review scheduled invocations and the `medicine_reminder_deliveries` table for er
 If Vaccination shows that its tables are missing, rerun the latest `20261020_vaccination_module.sql` in the same Supabase project used by the app, confirm SQL Editor completes without errors, then reload the page. The schema-cache reload is at the end of the script. If it reports that no farm membership exists, add the signed-in user to `farm_members` for the farm before retrying.
 
 ## Set up Farm Accounting
-1. Apply `20261216_farm_finance.sql` to the Supabase project configured in `app.js`, after `schema.sql`.
+1. Apply `20261216_farm_finance.sql` to the Supabase project configured in `app.js`, after `schema.sql`. It is safe to re-run to repair missing finance columns; opening cash values that cannot safely fit in `NUMERIC(12,2)` cause the migration to stop without changing farm records.
 2. Deploy the updated `app.js` and `cloud.html`, then reload the Income & Expenses page. The migration changes only the existing `finance_entries` and `farms` tables.
 3. Enter the farm's opening cash balance. Owners and managers can change it; members with other roles can view it.
 4. Record each actual installment with its payment date, amount, and payment mode. Pending balances are calculated from the transaction amount minus recorded installments. Only Cash-mode installments affect the cash balance.

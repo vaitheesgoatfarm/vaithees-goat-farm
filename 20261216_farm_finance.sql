@@ -2,7 +2,27 @@
 -- Run after schema.sql. Safe to rerun.
 
 alter table public.farms
-  add column if not exists opening_cash_balance numeric(14,2) not null default 0;
+  add column if not exists opening_cash_balance numeric(12,2) not null default 0;
+
+do $$
+begin
+  if exists (
+    select 1
+    from public.farms
+    where opening_cash_balance is null
+      or opening_cash_balance::numeric<0
+      or opening_cash_balance::numeric>9999999999.99
+      or opening_cash_balance::numeric<>round(opening_cash_balance::numeric,2)
+  ) then
+    raise exception 'Opening cash values cannot be converted to NUMERIC(12,2) without changing existing farm data.';
+  end if;
+end $$;
+
+alter table public.farms
+  alter column opening_cash_balance type numeric(12,2)
+    using opening_cash_balance::numeric(12,2),
+  alter column opening_cash_balance set default 0,
+  alter column opening_cash_balance set not null;
 
 alter table public.finance_entries
   add column if not exists counterparty text,
