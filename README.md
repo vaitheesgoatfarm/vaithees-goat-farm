@@ -8,6 +8,7 @@ This package is a starting point for a bilingual (English/Tamil) responsive web 
 - `app.js` — Supabase client and CRUD screens
 - `schema.sql` — database tables, constraints, and Row Level Security (RLS)
 - `20261211_registration_profiles.sql` — registration profiles, first-farm provisioning, and private photo storage
+- `20261215_birth_kids_module.sql` — individual birth/kid records, automatic kid registration, and maternal recovery
 - `manifest.json` — installable web app metadata
 
 ## Part A — Create Supabase database
@@ -19,8 +20,9 @@ This package is a starting point for a bilingual (English/Tamil) responsive web 
 5. Open another SQL Editor query, paste `20261210_inventory_costs.sql`, and Run it to add inventory total-cost and delivery-charge columns. Total cost is quantity added × unit cost + delivery charges; rerunning this repeatable migration recalculates existing inventory totals.
    - If inventory saving reports that `delivery_charges` is missing from the schema cache, run this migration in the same Supabase project configured in `app.js`, wait briefly for the schema refresh, then reload the app.
 6. Open another SQL Editor query, paste `20261211_registration_profiles.sql`, and Run it. It adds private user profiles, farm registration fields, first-farm provisioning, and a private profile-photo bucket with per-user storage policies.
-7. In Authentication > Providers, ensure Email is enabled and configure email confirmation as desired. Signup uses Supabase's confirmation email when confirmation is enabled.
-8. In Authentication URL configuration, set the Site URL and allow the deployed site's `cloud.html` URL as a redirect URL. Add your local testing URL too if testing locally; password reset and email confirmation return to `cloud.html`.
+7. Open another SQL Editor query, paste `20261215_birth_kids_module.sql`, and Run it. It adds per-kid birth history and goat linkage to existing tables, plus a configurable post-kidding recovery period that defaults to 60 days.
+8. In Authentication > Providers, ensure Email is enabled and configure email confirmation as desired. Signup uses Supabase's confirmation email when confirmation is enabled.
+9. In Authentication URL configuration, set the Site URL and allow the deployed site's `cloud.html` URL as a redirect URL. Add your local testing URL too if testing locally; password reset and email confirmation return to `cloud.html`.
 
 ## Part B — Create the first farm
 New registrations automatically create a private user profile, a farm, and an owner membership after the Supabase Auth user is created. Accounts created before applying `20261211_registration_profiles.sql` are not backfilled. For an existing account that has no farm:
@@ -139,7 +141,7 @@ Review scheduled invocations and the `medicine_reminder_deliveries` table for er
 ## Important limitations before production use
 - This is an initial starter, not a fully audited production application.
 - It does not yet include automated database backup configuration, general audit-log UI, file/photo uploads, push notifications, offline queue, or complete goat-to-goat foreign-key linking. WhatsApp reminders require the separate Meta and Supabase setup above. Vaccination has its own due-date override audit and atomic stock usage, but those do not replace a full farm audit system.
-- Birth events do not automatically create individual kid records; register each kid in the goat register.
+- Birth records create an individual history entry for each kid and register live kids as farm-born goats. Stillborn kids remain in birth history only.
 - Purchase/sale entries do not yet update individual goat status automatically.
 - Use a veterinarian-approved vaccination, deworming and treatment plan.
 - For a commercial herd of 200+ goats, test security, restore from backups, and validate all workflows before relying on this system for business-critical records.
